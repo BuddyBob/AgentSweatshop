@@ -18,7 +18,7 @@ export function fileSize(n: number): string {
 
 const ACTIVITY: Record<Activity, string> = {
   typing: 'Typing', running_code: 'Running code', searching: 'Searching the web', reading: 'Reading',
-  thinking: 'Thinking', speaking: 'Speaking', still: 'Still', paused: 'Paused', out_of_money: 'Out of money',
+  thinking: 'Thinking', speaking: 'Speaking', walking: 'Walking', still: 'Still', paused: 'Paused', out_of_money: 'Out of money',
 };
 export const activityWords = (activity: Activity, detail?: string) =>
   detail ? `${ACTIVITY[activity]}: ${detail}` : ACTIVITY[activity];
@@ -59,13 +59,14 @@ export function subjects(events: WorldEvent[]): Map<string, string> {
 
 export function eventWords(e: WorldEvent, robots: RobotView[], about: Map<string, string>): string {
   const name = (id: string) => robots.find((r) => r.id === id)?.name ?? id;
-  const names = (to: string[]) => to.map((id) => (id === 'boss' ? 'you' : name(id))).join(', ');
+  const names = (to: string[]) => to.map((id) => (id === 'boss' ? 'you' : id === 'room' ? 'everyone' : name(id))).join(', ');
   const actor = (a: Actor) => (a.kind === 'boss' ? 'You' : a.kind === 'robot' ? name(a.id) : 'The program');
   const who = actor(e.actor);
   const to = 'to' in e && e.to.length ? ` to ${names(e.to)}` : '';
   switch (e.type) {
     case 'speech.started': return `${who} started speaking${to}`;
     case 'speech.ended': return `${who} said${to}: ${e.heardText}${e.cutOff ? ' (cut off)' : ''}`;
+    case 'message.sent': return `${who} sent a note${to}: ${e.text}`;
     case 'activity.changed': return `${who}: ${activityWords(e.activity, e.detail)}`;
     case 'task.opened': return `${who} opened a task: ${e.title}`;
     case 'task.changed':

@@ -5,7 +5,7 @@ import type { Monitor } from './useServer.ts';
 
 const IDLE = ['still', 'paused', 'out_of_money'];
 
-function lastTool(events: WorldEvent[], robot: RobotView): string | null {
+export function lastTool(events: WorldEvent[], robot: RobotView): string | null {
   const start = events.findLast((e) => e.type === 'tool.started' && e.actor.kind === 'robot' && e.actor.id === robot.id);
   if (start?.type !== 'tool.started') return null;
   const end = events.findLast((e) => e.type === 'tool.ended' && e.callId === start.callId);

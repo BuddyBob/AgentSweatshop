@@ -24,6 +24,8 @@ export const config = {
   prefix: process.env.SWEATSHOP_PREFIX ?? 'sweatshop',
   /** With no page open for this long, the workplace is closed. */
   closeAfterMs: Number(process.env.SWEATSHOP_CLOSE_AFTER_MS ?? 30_000),
+  /** Metres per second. */
+  walkSpeed: Number(process.env.SWEATSHOP_WALK_SPEED ?? 1.7),
   /** An idle robot's process is shut to free memory; its session resumes when spoken to. */
   idleProcessMs: 5 * 60_000,
 };

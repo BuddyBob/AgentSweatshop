@@ -63,7 +63,7 @@ wss.on('connection', async (ws) => {
   await closed;
   if (!pages.size) return;
   work.open();
-  tell({ t: 'state', state: work.state() });
+  tell({ t: 'state', state: work.state(true) });
 });
 
 let leaving = false;

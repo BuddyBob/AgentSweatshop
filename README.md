@@ -1,8 +1,8 @@
 # Agent Sweatshop
 
-A workplace staffed by real Claude agents. You are the boss: type what you want done, and they do it with real tools and put real files on your desk.
+A 3D workplace staffed by real Claude agents in robot bodies. You are the boss: walk up to one, type what you want done, and it does it with real tools and carries real files up to your desk.
 
-**Phase 1 (now):** one robot, Ines, on a plain page. Five robots and the newspaper, memory and autonomy, the 3D place, and hiring and firing come in later phases.
+Marlow (editor), Ines and Bram (reporters), Wren (fact-checker) and Teo (designer) are here. What a robot's body does follows from what its agent is really doing. Not built yet: robots deciding for themselves what to do when nobody has asked for anything, the regular newspaper, meetings, and hiring and firing.
 
 ## Set up
 
@@ -24,7 +24,21 @@ npm run setup
 npm start
 ```
 
-Open http://localhost:4310, give Ines some money, and type to her. Ctrl+C closes the workshop.
+Open http://localhost:4310, walk in, and press P to give the robots some money. Ctrl+C closes the workshop.
+
+## Controls
+
+| Key | What it does |
+| --- | --- |
+| W A S D, Shift | Walk, run |
+| Mouse, or left and right arrows | Look around |
+| E | Talk to the robot in front of you, or open your desk |
+| F | Watch that robot's screen |
+| T | Shout to the whole room |
+| P | Staff and money: pay, pause, stop, change model |
+| L | Log of everything that happened |
+| V | Switch between seeing yourself and first person |
+| Esc | Let go of the mouse, or close what's open |
 
 ## Money
 

@@ -5,6 +5,9 @@ import type { Actor, DeskItem, EventBody, Task, TaskStatus, WorldEvent } from '.
 export interface RobotRow {
   id: string; name: string; job: string; background: string; model: string;
   slot: number; token: string; session_id: string | null; paused: number;
+  /** Fingerprint of the instructions the session was begun with. */
+  rev: string | null;
+  x: number | null; z: number | null; h: number | null;
 }
 
 /** The saved world. Everything survives a crash because it is written as it happens. */
@@ -29,7 +32,10 @@ export class Db extends EventEmitter<{ event: [WorldEvent] }> {
       CREATE INDEX IF NOT EXISTS spend_day ON spend (day, robot_id);
       CREATE TABLE IF NOT EXISTS seen_urls (url TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY, robot_id TEXT NOT NULL, text TEXT NOT NULL, wakes INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
+    const have = new Set((this.sql.prepare('PRAGMA table_info(robots)').all() as any[]).map((c) => c.name));
+    for (const [c, type] of [['rev', 'TEXT'], ['x', 'REAL'], ['z', 'REAL'], ['h', 'REAL']]) if (!have.has(c)) this.sql.exec(`ALTER TABLE robots ADD COLUMN ${c} ${type}`);
   }
 
   append(actor: Actor, body: EventBody): WorldEvent {
@@ -44,11 +50,24 @@ export class Db extends EventEmitter<{ event: [WorldEvent] }> {
     return rows.reverse().map((r) => ({ seq: r.seq, at: r.at, actor: JSON.parse(r.actor), ...JSON.parse(r.body) }));
   }
 
+  /** The latest things said to or by one robot, oldest first. */
+  speechWith(robotId: string, limit: number): (WorldEvent & { type: 'speech.ended' })[] {
+    const rows = this.sql.prepare(`SELECT * FROM events WHERE json_extract(body, '$.type') = 'speech.ended'
+      AND (json_extract(actor, '$.id') = ?1 OR EXISTS (SELECT 1 FROM json_each(body, '$.to') WHERE value IN (?1, 'room'))) ORDER BY seq DESC LIMIT ?2`).all(robotId, limit) as any[];
+    return rows.reverse().map((r) => ({ seq: r.seq, at: r.at, actor: JSON.parse(r.actor), ...JSON.parse(r.body) }));
+  }
+
   robots(): RobotRow[] { return this.sql.prepare('SELECT * FROM robots ORDER BY slot').all() as any; }
   robotByToken(token: string): RobotRow | undefined { return this.sql.prepare('SELECT * FROM robots WHERE token = ?').get(token) as any; }
-  updateRobot(id: string, set: Partial<Pick<RobotRow, 'model' | 'session_id' | 'paused'>>) {
+  updateRobot(id: string, set: Partial<Pick<RobotRow, 'model' | 'session_id' | 'paused' | 'rev' | 'x' | 'z' | 'h'>>) {
     for (const [k, v] of Object.entries(set)) this.sql.prepare(`UPDATE robots SET ${k} = ? WHERE id = ?`).run(v as any, id);
   }
+
+  meta<T>(key: string): T | undefined {
+    const r = this.sql.prepare('SELECT value FROM meta WHERE key = ?').get(key) as any;
+    return r && JSON.parse(r.value);
+  }
+  setMeta(key: string, value: unknown) { this.sql.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)').run(key, JSON.stringify(value)); }
 
   tasks(robotId?: string): Task[] {
     const rows = this.sql.prepare('SELECT * FROM tasks WHERE ?1 IS NULL OR robot_id = ?1 ORDER BY rowid').all(robotId ?? null) as any[];

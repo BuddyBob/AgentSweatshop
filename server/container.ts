@@ -42,7 +42,7 @@ export class Container {
       '--add-host', 'host.docker.internal:host-gateway', config.image, 'node', '/opt/relay.mjs', 'host.docker.internal', String(gatewayPort));
     await docker('network', 'connect', '--alias', 'relay', this.net, this.relay);
     await docker('run', '-d', '--name', this.name, ...hard, '--user', READER, '--network', this.net,
-      '--memory', '2g', '--memory-swap', '2g', '--cpus', '2', '--pids-limit', '400', '--ulimit', 'fsize=1073741824',
+      '--memory', '3g', '--memory-swap', '3g', '--cpus', '3', '--pids-limit', '800', '--ulimit', 'fsize=1073741824',
       '--tmpfs', '/tmp:rw,nosuid,nodev,size=256m,mode=1777',
       '-v', `${config.prefix}-project:/project`, '-v', `${config.prefix}-homes:/home`, config.image);
   }

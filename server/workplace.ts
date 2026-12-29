@@ -7,13 +7,25 @@ import { Container } from './container.ts';
 import { Db } from './db.ts';
 import { Desk } from './desk.ts';
 import type { FromPage, State, ToPage } from './events.ts';
+import { BOSS_START, blocked, distance, inEarshot, zoneOf } from './world.ts';
 import { Gateway } from './gateway.ts';
 import { Robot } from './robot.ts';
 
-/** Phase 1 has one worker. */
 const STAFF = [{
+  id: 'marlow', name: 'Marlow', job: 'editor',
+  background: 'You ran the night desk of a shipping bulletin until the ships stopped. You cut first and ask later, you hate a soft opening line, and you remember who missed a deadline and who saved one.',
+}, {
   id: 'ines', name: 'Ines', job: 'reporter',
   background: 'You came to reporting from checking freight manifests, where you learned that the interesting line is the one that does not add up. You would rather have one solid fact than five likely ones.',
+}, {
+  id: 'bram', name: 'Bram', job: 'reporter',
+  background: 'You were built to load trucks and picked up reporting from the drivers. You talk to the point, you like stories about how things actually work and who pays for them, and you are slow to be impressed.',
+}, {
+  id: 'wren', name: 'Wren', job: 'fact-checker',
+  background: 'You spent years reading meters. You trust the primary source, then the second one, and you say plainly when something cannot be confirmed. Being right matters more to you than being quick.',
+}, {
+  id: 'teo', name: 'Teo', job: 'designer',
+  background: 'You used to paint signs. You care about type, space and whether someone can read a thing from across the street, and you build pages by hand in HTML and CSS.',
 }];
 
 /** Everything that exists while the program runs. It works only while a page is open. */
@@ -24,6 +36,7 @@ export class Workplace {
   readonly desk = new Desk(this.db, this.box, config.dataDir);
   readonly gateway = new Gateway({ db: this.db, budget: this.budget, apiKey: config.apiKey, upstream: config.upstream });
   robots: Robot[] = [];
+  private boss: { x: number; z: number } = this.db.meta<{ x: number; z: number }>('boss') ?? BOSS_START;
   private stopped = false;
   private isOpen = false;
   private broadcast: (m: ToPage) => void;
@@ -39,13 +52,14 @@ export class Workplace {
 
   async start() {
     const known = new Set(this.db.robots().map((r) => r.id));
-    STAFF.filter((s) => !known.has(s.id)).forEach((s, i) => this.db.sql
+    let slot = Math.max(0, ...this.db.robots().map((r) => r.slot));
+    STAFF.filter((s) => !known.has(s.id)).forEach((s) => this.db.sql
       .prepare('INSERT INTO robots (id, name, job, background, model, slot, token) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(s.id, s.name, s.job, s.background, DEFAULT_MODEL, known.size + i + 1, `robot-${randomBytes(24).toString('hex')}`));
+      .run(s.id, s.name, s.job, s.background, DEFAULT_MODEL, ++slot, `robot-${randomBytes(24).toString('hex')}`));
     const host = await Container.gatewayHost();
     await new Promise<void>((res, rej) => this.gateway.server.once('error', rej).listen(0, host, res));
     await this.box.start((this.gateway.server.address() as AddressInfo).port);
-    const d = { db: this.db, budget: this.budget, box: this.box, desk: this.desk, live: this.broadcast,
+    const d = { others: () => this.robots, boss: () => this.boss, db: this.db, budget: this.budget, box: this.box, desk: this.desk, live: this.broadcast,
       changed: () => this.changed(), open: () => this.isOpen && !this.stopped };
     this.robots = this.db.robots().map((r) => new Robot(r, d));
   }
@@ -70,6 +84,7 @@ export class Workplace {
     this.isOpen = false; this.gateway.closed = true;
     await Promise.all(this.robots.map((r) => r.putDown('The workshop closed while you were mid-work and is open again. Carry on from where you were.')));
     this.gateway.abort();
+    this.db.setMeta('boss', this.boss);
     this.db.append({ kind: 'system' }, { type: 'program.closed' });
   }
   async shutdown() {
@@ -89,9 +104,19 @@ export class Workplace {
     switch (m.t) {
       case 'say': {
         const text = String(m.text).trim().slice(0, 20_000); if (!text) return;
-        const r = this.robot(m.robotId);
-        this.db.append(boss, { type: 'speech.ended', utteranceId: crypto.randomUUID(), to: [r.row.id], heardText: text });
-        r.hearBoss(text); break;
+        const shout = m.to === 'room';
+        const out = zoneOf(this.boss) === 'street';
+        // A shout carries through the building, or along the street, but not between them.
+        const to = shout ? this.robots.filter((r) => (zoneOf(r.body.now()) === 'street') === out) : [this.robot(m.to)];
+        this.db.append(boss, { type: 'speech.ended', utteranceId: crypto.randomUUID(), to: shout ? ['room'] : [m.to], heardText: text, bossHears: true });
+        for (const r of to) r.hearBoss(text, shout);
+        for (const r of this.robots) if (!to.includes(r) && !shout && inEarshot(r.body.now(), this.boss) && distance(r.body.now(), this.boss) < 4) r.tell(`You overhear the boss say to ${to[0]!.row.name}: ${text}`, false);
+        break;
+      }
+      case 'at': {
+        const p = { x: Number(m.x), z: Number(m.z) };
+        if (Number.isFinite(p.x) && Number.isFinite(p.z) && !blocked(p, 0.1)) this.boss = p;
+        return;
       }
       case 'stop': await this.robot(m.robotId).stop(); break;
       case 'pause': {
@@ -132,8 +157,8 @@ export class Workplace {
     this.changed();
   }
 
-  state(): State {
-    return { robots: this.robots.map((r) => r.view()), desk: this.db.desk(), tasks: this.db.tasks(), events: this.db.recent(500),
+  state(history = false): State {
+    return { boss: this.boss, robots: this.robots.map((r) => r.view()), desk: this.db.desk(), tasks: this.db.tasks(), events: history ? this.db.recent(500) : [],
       models: Object.keys(PRICES), stopped: this.stopped, caps: { robot: config.robotDailyCap, total: config.totalDailyCap }, spentToday: this.budget.spentToday() };
   }
   private changed() {
